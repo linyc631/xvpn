@@ -1,0 +1,21 @@
+{
+  "name": "xvpn-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "vue": "^3.5.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.5",
+    "@vitejs/plugin-vue": "^5.2.0",
+    "typescript": "~5.8.3",
+    "vite": "^6.4.0",
+    "vue-tsc": "^3.0.0"
+  }
+}

@@ -1,0 +1,7 @@
+.env
+secrets
+legacy
+runtime
+.git
+**/target
+**/node_modules
