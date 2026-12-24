@@ -1,4 +1,5 @@
 use super::*;
+use crate::routing::Mode;
 use axum::extract::Query;
 use base64::engine::general_purpose::STANDARD;
 use hmac::{Hmac, Mac};
@@ -26,21 +27,51 @@ pub fn info(s: &App, u: &User, n: &Node) -> Value {
         return json!({"url":url,"active":false});
     }
     let pw = secret(&s.key, u, "node");
-    json!({"url":url,"active":true,"host":s.host,"port":8388,"method":METHOD,"password":pw,"uri":uri(&s.host,&pw)})
+    json!({"url":url,"active":true,"mode":Mode::for_user(u),"host":s.host,"port":8388,"method":METHOD,"password":pw,"uri":uri(&s.host,&pw)})
 }
-fn render(fmt: &str, host: &str, pw: &str, label: &str) -> Result<(&'static str, String)> {
-    let proxy = json!({"name":label,"type":"ss","server":host,"port":8388,"cipher":METHOD,"password":pw,"udp":true});
+fn render(
+    fmt: &str,
+    mode: Mode,
+    host: &str,
+    pw: &str,
+    label: &str,
+) -> Result<(&'static str, String)> {
     match fmt {
- "mihomo"|"clash"|"stash"=>Ok(("application/yaml",format!("mixed-port: 7890\nallow-lan: false\nmode: rule\nlog-level: warning\nproxies:\n  - {proxy}\nproxy-groups:\n  - {{\"name\":\"XVPN Select\",\"type\":\"select\",\"proxies\":[{},\"DIRECT\"]}}\nrules:\n  - MATCH,XVPN Select\n",json!(label)))),
- "singbox"=>Ok(("application/json",json!({"log":{"level":"warn"},"inbounds":[{"type":"mixed","tag":"local","listen":"127.0.0.1","listen_port":7890}],"outbounds":[{"type":"shadowsocks","tag":"proxy","server":host,"server_port":8388,"method":METHOD,"password":pw}],"route":{"final":"proxy"}}).to_string())),
- "base64"=>Ok(("text/plain",STANDARD.encode(uri(host,pw)))),
- "txt"=>Ok(("text/plain",uri(host,pw))),
- _=>Err(bad("订阅格式无效"))
- }
+        "mihomo" | "clash" | "stash" => {
+            let proxy = json!({"name":label,"type":"ss","server":host,"port":8388,"cipher":METHOD,"password":pw,"udp":true});
+            Ok(("application/yaml", routing::yaml(mode, fmt, proxy)))
+        }
+        "singbox" => {
+            let proxy = json!({"type":"shadowsocks","tag":"proxy","server":host,"server_port":8388,"method":METHOD,"password":pw});
+            Ok((
+                "application/json",
+                routing::singbox(mode, proxy).to_string(),
+            ))
+        }
+        "base64" => Ok(("text/plain", STANDARD.encode(uri(host, pw)))),
+        "txt" => Ok(("text/plain", uri(host, pw))),
+        _ => Err(bad("订阅格式无效")),
+    }
 }
 #[derive(Deserialize)]
 pub struct Format {
     format: Option<String>,
+    mode: Option<Mode>,
+}
+impl Format {
+    fn resolve(&self, ua: &str) -> &str {
+        self.format.as_deref().unwrap_or_else(|| {
+            if ua.contains("stash") {
+                "stash"
+            } else if ua.contains("clash") || ua.contains("mihomo") {
+                "mihomo"
+            } else if ua.contains("sing-box") || ua.contains("singbox") {
+                "singbox"
+            } else {
+                "base64"
+            }
+        })
+    }
 }
 pub async fn subscription(
     State(s): State<App>,
@@ -69,16 +100,14 @@ pub async fn subscription(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_lowercase();
-    let fmt = q.format.as_deref().unwrap_or_else(|| {
-        if ua.contains("clash") || ua.contains("mihomo") || ua.contains("stash") {
-            "mihomo"
-        } else if ua.contains("sing-box") || ua.contains("singbox") {
-            "singbox"
-        } else {
-            "base64"
-        }
-    });
-    let (mime, body) = render(fmt, &s.host, &secret(&s.key, &u, "node"), &n.label)?;
+    let mode = q.mode.unwrap_or_else(|| Mode::for_user(&u));
+    let (mime, body) = render(
+        q.resolve(&ua),
+        mode,
+        &s.host,
+        &secret(&s.key, &u, "node"),
+        &n.label,
+    )?;
     let expiry = u.expires_at.map(|d| d.timestamp()).unwrap_or_default();
     let mut meta = format!("upload=0; download={}; total={}", u.used, u.quota);
     if expiry > 0 {
@@ -236,10 +265,16 @@ mod tests {
             used: 0,
             quota: 10,
             generation: 1,
+            smart_routing: false,
         };
         let t = secret("key", &u, "sub");
         let p = secret("key", &u, "node");
         assert_ne!(p, t);
+        assert_eq!(Mode::for_user(&u), Mode::Global);
+        u.smart_routing = true;
+        assert_eq!(Mode::for_user(&u), Mode::Smart);
+        assert_eq!(secret("key", &u, "sub"), t);
+        assert_eq!(secret("key", &u, "node"), p);
         u.generation += 1;
         assert_ne!(t, secret("key", &u, "sub"));
         assert_ne!(p, secret("key", &u, "node"));
@@ -253,14 +288,95 @@ mod tests {
     }
     #[test]
     fn formats() {
-        for fmt in ["clash", "stash", "mihomo", "singbox", "txt", "base64"] {
-            assert!(render(fmt, "example.org", "pw", "US").is_ok())
+        let auto: Format = serde_json::from_str("{}").unwrap();
+        for (ua, fmt) in [
+            ("clash-verge", "mihomo"),
+            ("stash", "stash"),
+            ("sing-box", "singbox"),
+            ("shadowrocket", "base64"),
+            ("", "base64"),
+        ] {
+            assert_eq!(auto.resolve(ua), fmt);
         }
-        let body = render("base64", "example.org", "pw", "US").unwrap().1;
-        assert_eq!(
-            STANDARD.decode(body).unwrap(),
-            uri("example.org", "pw").as_bytes()
-        );
+        let custom: Format =
+            serde_json::from_value(json!({"mode":"smart","format":"stash"})).unwrap();
+        assert_eq!(custom.resolve("clash"), "stash");
+        assert_eq!(custom.mode, Some(Mode::Smart));
+        assert!(serde_json::from_value::<Format>(json!({"mode":"other"})).is_err());
+        for mode in [Mode::Smart, Mode::Global] {
+            let expected = uri("example.org", "pw");
+            let text = render("txt", mode, "example.org", "pw", "US").unwrap().1;
+            let body = render("base64", mode, "example.org", "pw", "US").unwrap().1;
+            assert_eq!(text, expected);
+            assert_eq!(STANDARD.decode(body).unwrap(), expected.as_bytes());
+        }
+    }
+    #[test]
+    fn yaml_modes() {
+        for fmt in ["mihomo", "clash", "stash"] {
+            let profile = |m| render(fmt, m, "example.org", "pw", "US").unwrap().1;
+            let smart = profile(Mode::Smart);
+            let global = profile(Mode::Global);
+            assert_eq!(
+                smart.split("rule-providers:").next(),
+                global.split("rules:").next()
+            );
+            assert!(!global.contains("DIRECT"));
+            assert!(!global.contains("rule-providers"));
+            assert!(global.ends_with("rules:\n  - MATCH,XVPN Select\n"));
+            assert_eq!(smart.matches("\"interval\":86400").count(), 2);
+            assert!(smart.contains("IP-CIDR6,fc00::/7,DIRECT,no-resolve"));
+            assert!(smart.contains("IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"));
+            assert!(smart.ends_with("RULE-SET,xvpn-direct,DIRECT\n  - RULE-SET,xvpn-cncidr,DIRECT,no-resolve\n  - MATCH,XVPN Select\n"));
+        }
+    }
+    #[test]
+    fn singbox_modes() {
+        let profile = |mode| {
+            serde_json::from_str::<Value>(
+                &render("singbox", mode, "example.org", "pw", "US")
+                    .unwrap()
+                    .1,
+            )
+            .unwrap()
+        };
+        let smart = profile(Mode::Smart);
+        let global = profile(Mode::Global);
+        assert_eq!(global["route"], json!({"final":"proxy"}));
+        assert_eq!(global["outbounds"], json!([smart["outbounds"][0]]));
+        assert_eq!(smart["route"]["final"], "proxy");
+        assert_eq!(smart["outbounds"][1]["tag"], "direct");
+        for (i, tag) in ["geosite-cn", "geoip-cn"].iter().enumerate() {
+            let set = &smart["route"]["rule_set"][i];
+            assert_eq!(set["tag"], *tag);
+            assert_eq!(set["update_interval"], "24h");
+            assert_eq!(smart["route"]["rules"][3]["rule_set"][i], *tag);
+        }
+    }
+    #[tokio::test]
+    async fn public_shadowrocket_rules() {
+        let response = routing::shadowrocket().await.into_response();
+        let bytes = axum::body::to_bytes(response.into_body(), 8192)
+            .await
+            .unwrap();
+        let body = std::str::from_utf8(&bytes).unwrap();
+        assert!(body.contains("RULE-SET,https://"));
+        assert!(body.ends_with("GEOIP,CN,DIRECT\nFINAL,PROXY\n"));
+        assert!(!body.contains("ss://") && !body.contains("/sub/"));
+    }
+    #[test]
+    #[ignore = "generate synthetic profiles for local client checks"]
+    fn export_test_profiles() {
+        let dir = std::path::PathBuf::from(env::var("XVPN_TEST_DIR").unwrap());
+        for fmt in ["mihomo", "stash", "singbox"] {
+            for mode in [Mode::Smart, Mode::Global] {
+                let body = render(fmt, mode, "192.0.2.1", "test-only", "美国 · 01")
+                    .unwrap()
+                    .1;
+                let ext = if fmt == "singbox" { "json" } else { "yaml" };
+                fs::write(dir.join(format!("{fmt}-{mode:?}.{ext}")), body).unwrap();
+            }
+        }
     }
     #[test]
     fn samples() {

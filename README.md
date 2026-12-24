@@ -19,6 +19,22 @@
 
 TXT 是节点 URI 列表。单节点、手填及下载文件不会自动更新。sing-box 文件配置本地混合代理，不自动启用系统 TUN。客户端实际接管的流量范围由系统代理、路由和 TUN 设置决定。首版仅支持单节点 Shadowsocks AEAD，密钥按用户分配。同一账号多设备合计用量。无计费、设备绑定或自助注册。
 
+### 智能分流与全局代理
+
+升级后保留已有账号的订阅地址、节点密码和全局代理默认行为。管理员新建的用户默认智能分流。**不用重置订阅**，重置会使原地址失效。
+
+- **沿用原地址**。登录个人中心，在「设备与分流」选择 Clash Verge Rev / FlClash、Stash 或 sing-box，切换模式并点「设为所有设备的订阅默认模式」。在客户端刷新原远程订阅并应用配置。手动导入的文件需重新下载。已建立的连接可能需要重连。
+- **仅为本设备选择不同模式**。选中与账号默认值不同的模式后，直接复制地址、扫码或下载。带 `mode=smart` 或 `mode=global` 的链接固定使用该模式，不受以后修改默认值的影响。未指定模式的完整配置订阅跟随账号设置。
+- **Windows / Android**。Clash Verge Rev 和 FlClash 使用「规则」模式。智能配置可在客户端随时切换到「全局」并选中 XVPN 节点，切回「规则」恢复分流。全局配置只有代理兜底规则，切到「规则」也不会自动启用直连。
+- **iOS**。Stash 导入整份 YAML 并启用规则。Shadowrocket 保留现有节点订阅，在个人中心选择「小火箭 → 智能分流」，复制独立的分流配置地址，在「配置」中添加并使用一次。开启规则自动更新。之后将「全局路由」切到「配置」或「代理」即可切换。公共路径 `/rules/shadowrocket.conf` 不含节点或个人凭据。若首次下载规则失败，可先连上原节点再重试。
+- **仅节点的格式**。Base64、TXT、单节点二维码不携带分流策略。v2rayN / v2rayNG 用户在客户端切换「绕过局域网及大陆地址」和全局路由，更新本地路由资源。
+
+智能模式在设备上匹配局域网、国内域名与 IP，未命中时通过代理。直连网站可看到用户本地公网 IP，直连流量不经过 XVPN 节点。规则按请求匹配，同一个应用的不同服务可能走不同路径。保留客户端原有 DNS 设置，YAML 中的 IP 规则使用 `no-resolve`，不为判断 IP 强制解析未知域名。全局模式只覆盖客户端实际接管的流量。
+
+完整配置中，Clash 系列和 Stash 每 24 小时更新 [Loyalsoldier 域名与网段](https://github.com/Loyalsoldier/clash-rules)，sing-box 每 24 小时更新 SagerNet 的 [域名](https://github.com/SagerNet/sing-geosite) 和 [IP](https://github.com/SagerNet/sing-geoip) 二进制规则。小火箭使用 [ChinaMax](https://github.com/blackmatrix7/ios_rule_script/tree/master/rule/Shadowrocket/ChinaMax) 及内置 GeoIP，更新周期由客户端控制。第三方规则会改变直连范围，下载地址不带个人订阅参数。规则更新依赖客户端运行、网络可达和缓存，首次下载失败时可能只能部分分流或无法加载配置。需要严格全量代理时请使用全局配置。
+
+升级时 API 在启动事务内幂等新增 `dev.xvpn_users.smart_routing`，数据库角色需能修改该表。个人中心通过登录态调用 `POST /api/routing` 只修改本人默认模式，不触发节点重载。上线后用测试账号检查同一订阅地址两种模式的连接日志，例如智能配置中 `www.zhihu.com`、`114.114.114.114` 应命中直连，`www.google.com` 走节点，全局配置中三者都应选择节点。
+
 ## 运行与数据
 
 服务器目录为 /opt/xvpn。Caddy 负责 TCP 80、443 和 Let's Encrypt 短期 IP 证书续期，保持这两个端口可达。Xray 内核通过独立网络发布 8388 TCP/UDP。无有效用户时不会启动对外的 SS 入站。控制 API 限于容器回环地址。没有挂载 Docker 控制套接字。内核只读获取由后端生成的节点配置，无法读取数据库密码。
@@ -45,6 +61,25 @@ docker compose config -q
 sh deploy/build.sh
 SERVER=64.83.11.41 sh deploy/upload.sh
 ```
+
+上传脚本会等待 Compose 服务运行，最长等待 90 秒。服务器上的 Docker Compose v2 需支持 `up --wait --wait-timeout`。
+
+### Jenkins 发布
+
+1. 配置可信的 Unix 构建节点，标签为 `xvpn-builder`。在 Jenkins 用户的 PATH 中准备上述构建工具，以及 Git、Python 3、tar、OpenSSH 客户端、curl 和 cmp。节点需要能访问生产服务器的 SSH 和 HTTPS 端口。
+2. 安装 Pipeline（含 Declarative）、Git、Credentials Binding、SSH Credentials 和 Plain Credentials 插件。在发布任务所在的受限文件夹中添加以下凭据。只允许可信人员修改任务、推送到发布分支或执行发布。
+
+   | 凭据 ID | Jenkins 类型 | 内容 |
+   | --- | --- | --- |
+   | `xvpn-deploy-ssh` | SSH Username with private key | 用户名 `root`，可用于非交互登录的专用私钥，上传脚本固定使用 root |
+   | `xvpn-known-hosts` | Secret file | 含 `64.83.11.41` 主机公钥的 OpenSSH known_hosts 文件，先通过可信渠道核对指纹 |
+
+3. 新建 Pipeline 任务，选择 **Pipeline script from SCM**，配置本仓库、分支 `*/master` 和脚本路径 `Jenkinsfile`。私有仓库另配只读检出凭据。首次构建会注册参数，默认仅构建、测试并归档 `xvpn-linux-amd64.tar.gz`。发行包包含源代码，限制构件下载权限。
+4. 确认已备份并进入维护窗口后，选择 **Build with Parameters**，勾选 `DEPLOY`。流水线将本次构建的运行文件上传至已初始化的 `/opt/xvpn`，保留服务器上的 `.env` 和 `secrets/`。如需更换服务器，同步更新 `Jenkinsfile` 的 `SERVER` 和主机公钥凭据。
+
+发布后 Jenkins 通过 HTTPS 比对首页与本次构建的 `index.html`，并确认未登录访问 `/api/summary` 返回 401。检查持续失败会将构建标记为失败，已部署的文件不会自动回滚。此检查不验证节点转发。
+
+### 初始化新服务器
 
 已构建的发行包内含 bin/xvpn 和 web/dist，无需在 2 GB 主机上编译。首次迁移至新服务器时：
 

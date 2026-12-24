@@ -1,4 +1,5 @@
 mod network;
+mod routing;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use axum::{
     Json, Router,
@@ -78,6 +79,8 @@ struct User {
     used: i64,
     #[serde(skip)]
     generation: i64,
+    #[serde(skip)]
+    smart_routing: bool,
 }
 impl User {
     fn active(&self) -> bool {
@@ -297,7 +300,7 @@ async fn manage(State(s): State<App>, h: HeaderMap, Json(p): Json<Edit>) -> Resu
                 return Err(bad("用户名为 3–32 位英文、数字、点、横线或下划线"));
             }
             let ph = new_hash(&s, p.password).await?;
-            sqlx::query("insert into dev.xvpn_users(username,passhash,expires_at,quota) values($1,$2,$3,$4)").bind(&p.username).bind(ph).bind(p.expires_at).bind(p.quota).execute(&mut *tx).await?;
+            sqlx::query("insert into dev.xvpn_users(username,passhash,expires_at,quota,smart_routing) values($1,$2,$3,$4,true)").bind(&p.username).bind(ph).bind(p.expires_at).bind(p.quota).execute(&mut *tx).await?;
             subject = p.username;
         }
         "password" => {
@@ -427,6 +430,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/summary", get(summary))
         .route("/api/manage", post(manage))
         .route("/api/profile/{id}", get(details))
+        .route("/api/routing", post(routing::set_mode))
+        .route("/rules/shadowrocket.conf", get(routing::shadowrocket))
         .route("/sub/{token}", get(network::subscription))
         .layer(tower_http::limit::RequestBodyLimitLayer::new(8192))
         .with_state(s);

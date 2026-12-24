@@ -48,11 +48,33 @@ try:
     user('/api/manage',{'action':'reset','id':uid},403)
     p = user('/api/summary')['profile']
     url = p['url']
+    assert p['mode']=='smart'
     assert base64.b64decode(user(url,raw=True)).decode()==p['uri']
-    assert json.loads(user(url+'?format=singbox',raw=True))['outbounds'][0]['password']==p['password']
-    for c in ['clash','mihomo','stash']:
-        assert b'proxies:' in user(url+'?format='+c,raw=True)
-    print('user login, admin isolation and subscriptions OK',flush=True)
+    rules = client()('/rules/shadowrocket.conf',raw=True)
+    assert b'RULE-SET,https://' in rules and rules.endswith(b'FINAL,PROXY\n')
+    assert p['password'].encode() not in rules and b'/sub/' not in rules
+    client()('/api/routing',{'mode':'global'},401)
+    admin('/api/routing',{'mode':'global'},403)
+    user('/api/routing',{'mode':'global','id':uid},422)
+    user(url+'?format=mihomo&mode=bad',code=400)
+    for mode, override in [('global','smart'),('smart','global')]:
+        assert user('/api/routing',{'mode':mode})['mode']==mode
+        updated = user('/api/summary')['profile']
+        assert updated==dict(p,mode=mode)
+        assert base64.b64decode(user(url,raw=True)).decode()==p['uri']
+        for c in ['clash','mihomo','stash','singbox']:
+            original = url+'?format='+c
+            for suffix, expected in [('',mode),('&mode='+override,override)]:
+                body = user(original+suffix,raw=True)
+                if c=='singbox':
+                    config = json.loads(body)
+                    assert config['outbounds'][0]['password']==p['password']
+                    assert ('rule_set' in config['route'])==(expected=='smart')
+                else:
+                    assert b'proxies:' in body and body.endswith(b'MATCH,XVPN Select\n')
+                    assert (b'rule-providers:' in body)==(expected=='smart')
+        assert user('/api/summary')['profile']==updated
+    print('user login, admin isolation, subscription compatibility and routing modes OK',flush=True)
     time.sleep(12)
     current = user('/api/summary')
     print('node',current['status'],flush=True)

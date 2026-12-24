@@ -1,5 +1,7 @@
+export type RoutingMode = 'smart' | 'global'
 export type Profile = {
   active: boolean
+  mode: RoutingMode
   url: string
   uri: string
   host: string

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import ProfileView from './Profile.vue'
-import type { Profile, Summary, User } from './types'
+import type { Profile, RoutingMode, Summary, User } from './types'
 const data = ref<Summary>(),
   ready = ref(false),
   busy = ref(false),
@@ -163,6 +163,14 @@ function save() {
     }
     msg.value = names[action] + '成功。节点授权将在下一次同步时更新。'
     await refresh()
+  })
+}
+function saveMode(mode: RoutingMode) {
+  run(async () => {
+    const result = await api<{ mode: RoutingMode }>('routing', { mode })
+    if (!data.value) return
+    data.value = { ...data.value, profile: { ...data.value.profile, mode: result.mode } }
+    msg.value = '订阅默认模式已更新。请在客户端刷新原订阅，无需更换地址。'
   })
 }
 function logout() {
@@ -372,8 +380,8 @@ function logout() {
         </section>
       </template>
       <section v-else>
-        <h3>添加设备</h3>
-        <ProfileView :profile="data.profile" />
+        <h3>设备与分流</h3>
+        <ProfileView :profile="data.profile" editable :busy="busy" @save-mode="saveMode" />
       </section>
     </main>
     <div v-if="modal" class="overlay" @click.self="close">

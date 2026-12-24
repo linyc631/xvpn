@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS dev.xvpn_users (
  generation bigint NOT NULL DEFAULT 1,
  created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Keep existing subscriptions on their original route until their owner opts in.
+ALTER TABLE dev.xvpn_users ADD COLUMN IF NOT EXISTS smart_routing boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS dev.xvpn_sessions (
  digest text PRIMARY KEY,
  uid bigint NOT NULL REFERENCES dev.xvpn_users(id) ON DELETE CASCADE,
