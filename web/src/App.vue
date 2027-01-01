@@ -14,6 +14,7 @@ const username = ref(''),
   modal = ref(''),
   current = ref<Profile>()
 const adminPage = location.pathname === '/admin'
+const pane = ref('overview')
 const locationHost = () => location.hostname
 const label = ref(''),
   enabled = ref(true)
@@ -50,6 +51,22 @@ const rows = computed(() =>
   ),
 )
 const total = computed(() => (data.value?.users || []).reduce((n, u) => n + u.used, 0))
+const initial = (name: string) => (name || '?').slice(0, 1).toUpperCase()
+function tone(u: User) {
+  const s = state(u)
+  if (s === '正常') return 'ok'
+  if (s === '已到期') return 'warn'
+  if (s === '已用尽') return 'bad'
+  return 'muted'
+}
+function usage(u: User) {
+  if (!u.quota) return 18
+  return Math.min(100, (u.used / u.quota) * 100)
+}
+function jump(id: string) {
+  pane.value = id
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 async function api<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch('/api/' + path, {
     method: body ? 'POST' : 'GET',
@@ -183,207 +200,377 @@ function logout() {
 <template>
   <div v-if="!ready" class="center">正在读取服务状态…</div>
   <main v-else-if="!data" class="login">
-    <section class="art">
+    <div class="login-top">
       <div class="brand"><i></i>XVPN</div>
-      <svg viewBox="0 0 600 400" aria-hidden="true">
-        <g v-for="n in 22" :key="n" fill="none" stroke="#83e4c5" :opacity="0.22 + n * 0.017">
-          <path
-            :d="
-              'M-50 ' +
-              (230 + n * 10) +
-              ' Q110 ' +
-              (70 + n * 14) +
-              ' 280 ' +
-              (210 + n * 6) +
-              ' T650 ' +
-              (60 + n * 9)
-            "
-          />
-        </g>
-        <circle cx="280" cy="216" r="16" fill="#98f4d7" opacity=".2" />
-        <circle cx="280" cy="216" r="6" fill="#98f4d7" />
-      </svg>
-      <div>
-        <h1>{{ adminPage ? '管理控制台' : '个人连接中心' }}</h1>
-        <p>{{ adminPage ? '管理账号、节点与访问权限' : '查看使用情况，配置你的设备' }}</p>
-      </div>
-    </section>
-    <form class="signin" @submit.prevent="login">
-      <span class="eyebrow">XVPN / {{ adminPage ? 'ADMIN' : 'PORTAL' }}</span>
-      <h2>登录{{ adminPage ? '后台' : '账号' }}</h2>
-      <label
-        >用户名<input
-          v-model="username"
-          autocomplete="username"
-          placeholder="输入用户名"
-          required
-          maxlength="32"
-      /></label>
-      <label
-        >密码<input
-          v-model="password"
-          type="password"
-          autocomplete="current-password"
-          placeholder="输入密码"
-          required
-          maxlength="128"
-      /></label>
-      <p class="error" v-if="err">{{ err }}</p>
-      <p v-if="msg">{{ msg }}</p>
-      <button :disabled="busy">{{ busy ? '正在登录…' : '登录  →' }}</button>
-      <small>{{ adminPage ? '仅限授权管理员访问' : '如需开通账号或重设密码，请联系管理员' }}</small>
-    </form>
+      <span class="kicker">XVPN / {{ adminPage ? 'ADMIN' : 'PORTAL' }}</span>
+    </div>
+    <div class="login-body">
+      <form class="signin" @submit.prevent="login">
+        <div class="signin-icon" :class="{ admin: adminPage }" aria-hidden="true">
+          <svg v-if="adminPage" viewBox="0 0 24 24">
+            <path
+              d="M12 3.2 5 6.1v5.3c0 4.3 2.8 7.4 7 8.9 4.2-1.5 7-4.6 7-8.9V6.1L12 3.2Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+            />
+            <path d="m9.2 12 1.9 1.9 3.8-4" fill="none" stroke="currentColor" stroke-width="1.7" />
+          </svg>
+          <svg v-else viewBox="0 0 24 24">
+            <circle cx="12" cy="8.2" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7" />
+            <path
+              d="M5.6 18.4c.8-3 3.2-4.6 6.4-4.6s5.6 1.6 6.4 4.6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <span class="eyebrow">XVPN / {{ adminPage ? 'ADMIN' : 'PORTAL' }}</span>
+        <h2>登录{{ adminPage ? '后台' : '账号' }}</h2>
+        <label
+          >用户名
+          <span class="field">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="8.2" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7" />
+              <path
+                d="M5.6 18.4c.8-3 3.2-4.6 6.4-4.6s5.6 1.6 6.4 4.6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+              />
+            </svg>
+            <input
+              v-model="username"
+              autocomplete="username"
+              placeholder="输入用户名"
+              required
+              maxlength="32"
+            />
+          </span>
+        </label>
+        <label
+          >密码
+          <span class="field">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect
+                x="6"
+                y="11"
+                width="12"
+                height="9"
+                rx="2"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+              />
+              <path
+                d="M8.5 11V8.4a3.5 3.5 0 0 1 7 0V11"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+              />
+            </svg>
+            <input
+              v-model="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="输入密码"
+              required
+              maxlength="128"
+            />
+          </span>
+        </label>
+        <p class="error" v-if="err">{{ err }}</p>
+        <p v-if="msg">{{ msg }}</p>
+        <button :disabled="busy">{{ busy ? '正在登录…' : '登录  →' }}</button>
+        <small class="hint">{{
+          adminPage ? '仅限授权管理员访问' : '如需开通账号或重设密码，请联系管理员'
+        }}</small>
+      </form>
+      <section class="art">
+        <div class="planet" aria-hidden="true">
+          <i class="star s1"></i>
+          <i class="star s2"></i>
+          <i class="star s3"></i>
+          <div class="orbit"></div>
+          <div class="sphere"><b class="planet-logo"></b></div>
+          <i class="sat a"></i>
+          <i class="sat b"></i>
+        </div>
+        <div class="art-copy">
+          <h1>{{ adminPage ? '管理控制台' : '个人连接中心' }}</h1>
+          <p>{{ adminPage ? '管理账号、节点与访问权限' : '查看使用情况，配置你的设备' }}</p>
+        </div>
+      </section>
+    </div>
   </main>
-  <template v-else>
-    <header>
-      <div class="wrap row">
-        <div class="brand"><i></i>XVPN</div>
-        <span class="tag">{{ data.me.admin ? '管理后台' : '个人中心' }}</span
-        ><span class="grow"></span> <strong>{{ data.me.username }}</strong><button
-          class="text"
-          @click="open('password')"
-        >
-          改密</button
-        ><button class="text" @click="logout">退出</button>
-      </div>
-    </header>
-    <main class="wrap main">
-      <div class="row">
-        <h1>{{ data.me.admin ? '服务概览' : '我的连接' }}</h1>
-        <span class="grow"></span
-        ><button class="light" :disabled="busy" @click="run(refresh)">↻ 刷新</button>
-      </div>
-      <p v-if="!modal && (err || msg)" :class="{ error: err }">{{ err || msg }}</p>
-      <div class="stats">
-        <section class="primary">
-          <small>{{ data.node.label }}</small>
-          <h2>
-            <b class="dot" :class="{ off: !data.status.online || !data.node.enabled }"></b
-            >{{ !data.node.enabled ? '节点暂停' : data.status.online ? '节点在线' : '等待同步' }}
-          </h2>
-          <small
-            >最近心跳　{{
-              data.status.heartbeat
-                ? new Date(data.status.heartbeat * 1000).toLocaleTimeString()
-                : '暂无'
-            }}</small
-          >
-        </section>
-        <section>
-          <small>{{ data.me.admin ? '用户总数' : '已用流量' }}</small>
-          <h2>{{ data.me.admin ? data.users.length : bytes(data.me.used) }}</h2>
-          <small v-if="data.me.admin"
-            >正常账号　{{ data.users.filter((u) => state(u) === '正常').length }}</small
-          ><small v-else>{{ data.me.quota ? '限额 ' + bytes(data.me.quota) : '不限量' }}</small>
-        </section>
-        <section>
-          <small>{{ data.me.admin ? '用户累计流量' : '到期时间' }}</small>
-          <h2>{{ data.me.admin ? bytes(total) : date(data.me.expires_at) }}</h2>
-          <small>{{ data.me.admin ? '当前账号用量合计' : state(data.me) }}</small>
-        </section>
-      </div>
-      <template v-if="data.me.admin">
-        <nav class="row">
+  <div v-else class="shell">
+    <aside class="sidebar">
+      <div class="brand"><i></i>XVPN</div>
+      <span class="tag">{{ data.me.admin ? '管理后台' : '个人中心' }}</span>
+      <nav>
+        <template v-if="data.me.admin">
           <button
             v-for="t in ['用户', '节点', '操作记录']"
             :key="t"
-            :class="tab === t ? 'active' : 'text'"
+            :class="{ active: tab === t }"
             @click="tab = t"
           >
+            <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <template v-if="t === '用户'">
+                <circle cx="12" cy="8.2" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7" />
+                <path
+                  d="M5.6 18.4c.8-3 3.2-4.6 6.4-4.6s5.6 1.6 6.4 4.6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                />
+              </template>
+              <template v-else-if="t === '节点'">
+                <rect x="4" y="5" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+                <path d="M8 19h8" fill="none" stroke="currentColor" stroke-width="1.7" />
+              </template>
+              <template v-else>
+                <circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="1.7" />
+                <path d="M12 8.2V12l2.6 1.8" fill="none" stroke="currentColor" stroke-width="1.7" />
+              </template>
+            </svg>
             {{ t }}
           </button>
-        </nav>
-        <section v-if="tab === '用户'">
-          <div class="row">
-            <input class="search" v-model="filter" placeholder="搜索用户名" /><span
-              class="grow"
-            ></span
-            ><button @click="open('create')">＋ 新建用户</button>
-          </div>
-          <div class="table">
-            <table>
-              <thead>
-                <tr>
-                  <th>用户名</th>
-                  <th>状态</th>
-                  <th>已用 / 限额</th>
-                  <th>到期日期</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="u in rows" :key="u.id">
-                  <td>{{ u.username }}</td>
-                  <td>{{ state(u) }}</td>
-                  <td>{{ bytes(u.used) }} / {{ u.quota ? bytes(u.quota) : '不限' }}</td>
-                  <td>{{ date(u.expires_at) }}</td>
-                  <td>
-                    <button class="text" @click="open('profile', u)">订阅</button
-                    ><button class="text" @click="open('edit', u)">编辑</button>
-                    <select
-                      class="more"
-                      aria-label="更多操作"
-                      @change="
-                        (e) => {
-                          const t = e.target as HTMLSelectElement
-                          open(t.value, u)
-                          t.value = ''
-                        }
-                      "
-                    >
-                      <option value="" disabled selected>更多</option>
-                      <option
-                        v-for="a in ['rotate', 'reset', 'reset_password', 'delete']"
-                        :key="a"
-                        :value="a"
+        </template>
+        <template v-else>
+          <button :class="{ active: pane === 'overview' }" @click="jump('overview')">
+            <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="5" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+              <path d="M8 19h8" fill="none" stroke="currentColor" stroke-width="1.7" />
+            </svg>
+            我的连接
+          </button>
+          <button :class="{ active: pane === 'devices' }" @click="jump('devices')">
+            <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="7" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7" />
+              <circle cx="17" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7" />
+              <circle cx="12" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7" />
+              <path d="M8.8 8.4 11 15M15.2 8.4 13 15" fill="none" stroke="currentColor" stroke-width="1.7" />
+            </svg>
+            设备与分流
+          </button>
+        </template>
+      </nav>
+      <div class="side-user">
+        <div class="who">
+          <i>{{ initial(data.me.username) }}</i>
+          <strong>{{ data.me.username }}</strong>
+        </div>
+        <div class="side-actions">
+          <button class="text" @click="open('password')">改密</button>
+          <button class="text" @click="logout">退出</button>
+        </div>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="mobile-bar">
+        <div class="mobile-brand">
+          <div class="brand"><i></i>XVPN</div>
+          <span class="tag">{{ data.me.admin ? '管理后台' : '个人中心' }}</span>
+        </div>
+        <div class="mobile-user">
+          <strong>{{ data.me.username }}</strong>
+          <button class="text" @click="open('password')">改密</button>
+          <button class="text" @click="logout">退出</button>
+        </div>
+      </header>
+      <nav v-if="data.me.admin" class="mobile-tabs">
+        <button
+          v-for="t in ['用户', '节点', '操作记录']"
+          :key="t"
+          :class="{ active: tab === t }"
+          @click="tab = t"
+        >
+          {{ t }}
+        </button>
+      </nav>
+      <main class="main">
+        <div class="row" id="overview">
+          <h1>{{ data.me.admin ? '服务概览' : '我的连接' }}</h1>
+          <span class="grow"></span
+          ><button class="light" :disabled="busy" @click="run(refresh)">↻ 刷新</button>
+        </div>
+        <p v-if="!modal && (err || msg)" :class="{ error: err }">{{ err || msg }}</p>
+        <div class="stats">
+          <section class="primary">
+            <div class="stat-top">
+              <small>{{ data.node.label }}</small>
+              <span class="stat-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <rect x="4" y="5" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+                  <path d="M8 19h8" fill="none" stroke="currentColor" stroke-width="1.7" />
+                </svg>
+              </span>
+            </div>
+            <h2>
+              <b class="dot" :class="{ off: !data.status.online || !data.node.enabled }"></b
+              >{{ !data.node.enabled ? '节点暂停' : data.status.online ? '节点在线' : '等待同步' }}
+            </h2>
+            <small
+              >最近心跳　{{
+                data.status.heartbeat
+                  ? new Date(data.status.heartbeat * 1000).toLocaleTimeString()
+                  : '暂无'
+              }}</small
+            >
+          </section>
+          <section>
+            <div class="stat-top">
+              <small>{{ data.me.admin ? '用户总数' : '已用流量' }}</small>
+              <span class="stat-ico" aria-hidden="true">
+                <svg v-if="data.me.admin" viewBox="0 0 24 24">
+                  <circle cx="9" cy="9" r="2.4" fill="none" stroke="currentColor" stroke-width="1.7" />
+                  <circle cx="16" cy="10" r="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+                  <path d="M4.8 18c.6-2.4 2.4-3.6 4.4-3.6s3.8 1.2 4.4 3.6" fill="none" stroke="currentColor" stroke-width="1.7" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24">
+                  <path d="M13 3 6 13h6l-1 8 7-10h-6l1-8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                </svg>
+              </span>
+            </div>
+            <h2>{{ data.me.admin ? data.users.length : bytes(data.me.used) }}</h2>
+            <small v-if="data.me.admin"
+              >正常账号　{{ data.users.filter((u) => state(u) === '正常').length }}</small
+            ><small v-else>{{ data.me.quota ? '限额 ' + bytes(data.me.quota) : '不限量' }}</small>
+            <div v-if="!data.me.admin && data.me.quota" class="meter">
+              <i :style="{ width: usage(data.me) + '%' }"></i>
+            </div>
+          </section>
+          <section>
+            <div class="stat-top">
+              <small>{{ data.me.admin ? '用户累计流量' : '到期时间' }}</small>
+              <span class="stat-ico" aria-hidden="true">
+                <svg v-if="data.me.admin" viewBox="0 0 24 24">
+                  <path d="M13 3 6 13h6l-1 8 7-10h-6l1-8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24">
+                  <rect x="4" y="6" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+                  <path d="M8 4v4M16 4v4M4 11h16" fill="none" stroke="currentColor" stroke-width="1.7" />
+                </svg>
+              </span>
+            </div>
+            <h2>{{ data.me.admin ? bytes(total) : date(data.me.expires_at) }}</h2>
+            <small>{{ data.me.admin ? '当前账号用量合计' : state(data.me) }}</small>
+          </section>
+        </div>
+        <template v-if="data.me.admin">
+          <section v-if="tab === '用户'" class="panel">
+            <div class="row">
+              <label class="search-wrap">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" stroke-width="1.7" />
+                  <path d="m16 16 4 4" fill="none" stroke="currentColor" stroke-width="1.7" />
+                </svg>
+                <input class="search" v-model="filter" placeholder="搜索用户名" />
+              </label>
+              <span class="grow"></span>
+              <button @click="open('create')">＋ 新建用户</button>
+            </div>
+            <div class="table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>用户名</th>
+                    <th>状态</th>
+                    <th>已用 / 限额</th>
+                    <th>到期日期</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="u in rows" :key="u.id">
+                    <td>
+                      <span class="who"
+                        ><i>{{ initial(u.username) }}</i
+                        >{{ u.username }}</span
                       >
-                        {{ names[a] }}
-                      </option>
-                    </select>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p v-if="!rows.length" class="empty">
-            {{ filter ? '没有匹配的账号' : '暂无用户，点击「新建用户」开通第一个账号。' }}
-          </p>
+                    </td>
+                    <td>
+                      <span class="pill" :class="tone(u)"><b></b>{{ state(u) }}</span>
+                    </td>
+                    <td>
+                      <div class="usage" :class="tone(u)">
+                        <span>{{ bytes(u.used) }} / {{ u.quota ? bytes(u.quota) : '不限' }}</span>
+                        <em><i :style="{ width: usage(u) + '%' }"></i></em>
+                      </div>
+                    </td>
+                    <td>{{ date(u.expires_at) }}</td>
+                    <td>
+                      <button class="text" @click="open('profile', u)">订阅</button
+                      ><button class="text" @click="open('edit', u)">编辑</button>
+                      <select
+                        class="more"
+                        aria-label="更多操作"
+                        @change="
+                          (e) => {
+                            const t = e.target as HTMLSelectElement
+                            open(t.value, u)
+                            t.value = ''
+                          }
+                        "
+                      >
+                        <option value="" disabled selected>更多</option>
+                        <option
+                          v-for="a in ['rotate', 'reset', 'reset_password', 'delete']"
+                          :key="a"
+                          :value="a"
+                        >
+                          {{ names[a] }}
+                        </option>
+                      </select>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-if="!rows.length" class="empty">
+              {{ filter ? '没有匹配的账号' : '暂无用户，点击「新建用户」开通第一个账号。' }}
+            </p>
+          </section>
+          <section v-if="tab === '节点'" class="panel">
+            <h3>{{ data.node.label }}</h3>
+            <p>Shadowsocks · {{ locationHost() }} · 8388 TCP / UDP</p>
+            <p>暂停节点会中断所有用户的连接，恢复后订阅可继续使用。</p>
+            <button @click="open('node')">节点设置</button>
+          </section>
+          <section v-if="tab === '操作记录'" class="panel">
+            <h3>最近 25 次操作</h3>
+            <div class="table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>时间</th>
+                    <th>操作人</th>
+                    <th>操作</th>
+                    <th>对象</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="l in data.logs" :key="l.at">
+                    <td>{{ new Date(l.at).toLocaleString() }}</td>
+                    <td>{{ l.actor }}</td>
+                    <td>{{ names[l.action] }}</td>
+                    <td>{{ l.subject }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </template>
+        <section v-else class="panel" id="devices">
+          <h3>设备与分流</h3>
+          <ProfileView :profile="data.profile" editable :busy="busy" @save-mode="saveMode" />
         </section>
-        <section v-if="tab === '节点'">
-          <h3>{{ data.node.label }}</h3>
-          <p>Shadowsocks · {{ locationHost() }} · 8388 TCP / UDP</p>
-          <p>暂停节点会中断所有用户的连接，恢复后订阅可继续使用。</p>
-          <button @click="open('node')">节点设置</button>
-        </section>
-        <section v-if="tab === '操作记录'">
-          <h3>最近 25 次操作</h3>
-          <div class="table">
-            <table>
-              <thead>
-                <tr>
-                  <th>时间</th>
-                  <th>操作人</th>
-                  <th>操作</th>
-                  <th>对象</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="l in data.logs" :key="l.at">
-                  <td>{{ new Date(l.at).toLocaleString() }}</td>
-                  <td>{{ l.actor }}</td>
-                  <td>{{ names[l.action] }}</td>
-                  <td>{{ l.subject }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </template>
-      <section v-else>
-        <h3>设备与分流</h3>
-        <ProfileView :profile="data.profile" editable :busy="busy" @save-mode="saveMode" />
-      </section>
-    </main>
+      </main>
+    </div>
     <div v-if="modal" class="overlay" @click.self="close">
       <section class="dialog" role="dialog" aria-modal="true">
         <div class="row">
@@ -442,5 +629,5 @@ function logout() {
         </form>
       </section>
     </div>
-  </template>
+  </div>
 </template>
