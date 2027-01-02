@@ -32,3 +32,16 @@ CREATE TABLE IF NOT EXISTS dev.xvpn_node (
  revision bigint NOT NULL DEFAULT 1
 );
 INSERT INTO dev.xvpn_node(id) VALUES(1) ON CONFLICT DO NOTHING;
+-- Hourly buckets in UTC instants of Asia/Shanghai hour starts. Lifetime `used` cannot be split by month or hour.
+CREATE TABLE IF NOT EXISTS dev.xvpn_usage_hourly (
+ uid bigint NOT NULL,
+ hour timestamptz NOT NULL,
+ bytes bigint NOT NULL DEFAULT 0 CHECK (bytes >= 0),
+ PRIMARY KEY (uid, hour)
+);
+CREATE INDEX IF NOT EXISTS xvpn_usage_hourly_hour ON dev.xvpn_usage_hourly (hour);
+CREATE TABLE IF NOT EXISTS dev.xvpn_usage_meta (
+ id int PRIMARY KEY CHECK (id=1),
+ started_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO dev.xvpn_usage_meta(id) VALUES(1) ON CONFLICT DO NOTHING;

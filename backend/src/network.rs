@@ -196,12 +196,19 @@ async fn tick(s: &App) -> anyhow::Result<()> {
             samples.insert(stamp, path);
         }
     }
-    let mut totals = BTreeMap::new();
+    let mut totals: BTreeMap<i64, i64> = BTreeMap::new();
+    let mut hourly: BTreeMap<(i64, DateTime<Utc>), i64> = BTreeMap::new();
     let mut last = n.watermark;
     let mut seen = String::new();
     for (stamp, path) in samples {
         let sample: Value = serde_json::from_slice(&fs::read(path)?)?;
-        count(&sample, &mut totals);
+        let mut part = BTreeMap::new();
+        count(&sample, &mut part);
+        let bucket = crate::stats::hour_start(stamp);
+        for (id, bytes) in part {
+            *totals.entry(id).or_default() += bytes;
+            *hourly.entry((id, bucket)).or_default() += bytes;
+        }
         last = stamp;
         seen = sample["config"].as_str().unwrap_or_default().to_owned();
     }
@@ -219,6 +226,7 @@ async fn tick(s: &App) -> anyhow::Result<()> {
             let (ids, bytes): (Vec<_>, Vec<_>) = totals.into_iter().unzip();
             sqlx::query("update dev.xvpn_users u set used=u.used+d.bytes from unnest($1::bigint[],$2::bigint[]) d(id,bytes) where u.id=d.id").bind(ids).bind(bytes).execute(&mut *tx).await?;
         }
+        crate::stats::add_hourly(&mut tx, &hourly).await?;
         tx.commit().await?;
         n.watermark = last;
     }
