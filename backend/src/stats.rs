@@ -23,7 +23,7 @@ pub fn hour_start(ts: i64) -> DateTime<Utc> {
         .with_timezone(&Utc)
 }
 
-fn month_start(year: i32, month: u32) -> DateTime<Utc> {
+pub(crate) fn month_start(year: i32, month: u32) -> DateTime<Utc> {
     shanghai()
         .with_ymd_and_hms(year, month, 1, 0, 0, 0)
         .single()
@@ -31,7 +31,7 @@ fn month_start(year: i32, month: u32) -> DateTime<Utc> {
         .with_timezone(&Utc)
 }
 
-fn next_month(year: i32, month: u32) -> (i32, u32) {
+pub(crate) fn next_month(year: i32, month: u32) -> (i32, u32) {
     if month == 12 {
         (year + 1, 1)
     } else {
@@ -103,7 +103,7 @@ struct UserMonth {
     today_bytes: i64,
 }
 
-async fn started_at(s: &App) -> Result<DateTime<Utc>> {
+pub(crate) async fn started_at(s: &App) -> Result<DateTime<Utc>> {
     Ok(
         sqlx::query_scalar("select started_at from dev.xvpn_usage_meta where id=1")
             .fetch_one(&s.db)
@@ -111,7 +111,7 @@ async fn started_at(s: &App) -> Result<DateTime<Utc>> {
     )
 }
 
-async fn month_totals(s: &App, uid: Option<i64>) -> Result<BTreeMap<String, i64>> {
+pub(crate) async fn month_totals(s: &App, uid: Option<i64>) -> Result<BTreeMap<String, i64>> {
     let rows = sqlx::query_as::<_, MonthRow>(
         "select to_char(hour at time zone 'Asia/Shanghai','YYYY-MM') as month,
                 coalesce(sum(bytes),0)::bigint as bytes
@@ -125,7 +125,7 @@ async fn month_totals(s: &App, uid: Option<i64>) -> Result<BTreeMap<String, i64>
     Ok(rows.into_iter().map(|r| (r.month, r.bytes)).collect())
 }
 
-async fn hour_totals(
+pub(crate) async fn hour_totals(
     s: &App,
     uid: Option<i64>,
     day_start: DateTime<Utc>,
@@ -146,7 +146,7 @@ async fn hour_totals(
     Ok(rows.into_iter().map(|r| (r.hour, r.bytes)).collect())
 }
 
-fn month_series(
+pub(crate) fn month_series(
     now: DateTime<Utc>,
     started: DateTime<Utc>,
     totals: &BTreeMap<String, i64>,
@@ -180,7 +180,7 @@ fn month_series(
         .collect()
 }
 
-fn hour_series(
+pub(crate) fn hour_series(
     now: DateTime<Utc>,
     started: DateTime<Utc>,
     day_start: DateTime<Utc>,
@@ -281,6 +281,10 @@ async fn payload(s: &App, uid: Option<i64>, username: Option<String>) -> Result<
         body["removed_today_bytes"] = json!((today_bytes - listed_today).max(0));
     }
     Ok(Json(body))
+}
+
+pub(crate) async fn all_users(s: &App) -> Result<Value> {
+    Ok(payload(s, None, None).await?.0)
 }
 
 pub async fn overview(State(s): State<App>, h: HeaderMap) -> Result<Json<Value>> {
