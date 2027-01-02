@@ -24,7 +24,7 @@ const adminTabs = ['数据看板', '用户', '流量统计', '节点', '操作�
 const locationHost = () => location.hostname
 const label = ref(''),
   enabled = ref(true)
-const form = ref({ id: 0, username: '', password: '', quota: 0, expires: '', enabled: true })
+const form = ref({ id: 0, username: '', password: '', quota: 0, expires: '', enabled: true, note: '' })
 const names: Record<string, string> = {
   create: '创建用户',
   edit: '编辑用户',
@@ -35,6 +35,7 @@ const names: Record<string, string> = {
   delete: '删除用户',
   rotate: '重置订阅',
   profile: '订阅信息',
+  note: '修改备注',
 }
 const bytes = (n: number) =>
   n >= 1073741824
@@ -161,6 +162,7 @@ function open(action: string, u?: User) {
       ? new Date(exp.getTime() - exp.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
       : '',
     enabled: u?.enabled ?? true,
+    note: u?.note || '',
   }
   label.value = data.value!.node.label
   enabled.value = data.value!.node.enabled
@@ -182,6 +184,7 @@ function save() {
       expires_at: f.expires ? new Date(f.expires).toISOString() : null,
       enabled: action === 'node' ? enabled.value : f.enabled,
       label: label.value,
+      note: f.note,
     }
     await api('manage', payload)
     close()
@@ -190,7 +193,8 @@ function save() {
       msg.value = '密码已更新，请重新登录'
       return
     }
-    msg.value = names[action] + '成功。节点授权将在下一次同步时更新。'
+    msg.value =
+      action === 'note' ? '备注已保存。' : names[action] + '成功。节点授权将在下一次同步时更新。'
     await refresh()
   })
 }
@@ -507,14 +511,16 @@ function logout() {
               <span class="grow"></span>
               <button @click="open('create')">＋ 新建用户</button>
             </div>
+            <p class="table-hint">左右滑动可查看备注和操作。</p>
             <div class="table">
-              <table>
+              <table class="user-table">
                 <thead>
                   <tr>
                     <th>用户名</th>
                     <th>状态</th>
                     <th>已用 / 限额</th>
                     <th>到期日期</th>
+                    <th>备注</th>
                     <th>操作</th>
                   </tr>
                 </thead>
@@ -536,6 +542,16 @@ function logout() {
                       </div>
                     </td>
                     <td>{{ date(u.expires_at) }}</td>
+                    <td class="note-cell">
+                      <button
+                        class="text note-btn"
+                        type="button"
+                        :title="u.note || '添加备注'"
+                        @click="open('note', u)"
+                      >
+                        {{ u.note || '添加备注' }}
+                      </button>
+                    </td>
                     <td>
                       <button class="text" @click="open('profile', u)">订阅</button
                       ><button class="text" @click="open('edit', u)">编辑</button
@@ -662,6 +678,15 @@ function logout() {
               ><input type="checkbox" v-model="form.enabled" /> 启用此账号</label
             >
           </template>
+          <label v-if="modal === 'note'"
+            >备注（仅管理员可见，最多 200 字）<textarea
+              v-model="form.note"
+              maxlength="200"
+              rows="4"
+              placeholder="例如：办公室备用、已告知到期时间"
+            ></textarea>
+            <small>{{ form.note.trim().length }} / 200</small>
+          </label>
           <template v-if="modal === 'node'"
             ><label>名称<input v-model="label" required maxlength="20" /></label
             ><label><input type="checkbox" v-model="enabled" /> 启用节点</label></template

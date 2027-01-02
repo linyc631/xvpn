@@ -83,6 +83,33 @@ struct User {
     generation: i64,
     #[serde(skip)]
     smart_routing: bool,
+    #[serde(skip)]
+    note: String,
+}
+#[derive(Serialize)]
+struct ListedUser {
+    id: i64,
+    username: String,
+    admin: bool,
+    enabled: bool,
+    expires_at: Option<DateTime<Utc>>,
+    quota: i64,
+    used: i64,
+    note: String,
+}
+impl From<User> for ListedUser {
+    fn from(u: User) -> Self {
+        Self {
+            id: u.id,
+            username: u.username,
+            admin: u.admin,
+            enabled: u.enabled,
+            expires_at: u.expires_at,
+            quota: u.quota,
+            used: u.used,
+            note: u.note,
+        }
+    }
 }
 impl User {
     fn active(&self) -> bool {
@@ -250,6 +277,7 @@ async fn summary(State(s): State<App>, h: HeaderMap) -> Result<Json<Value>> {
             sqlx::query_as::<_, Audit>("select * from dev.xvpn_audit order by id desc limit 25")
                 .fetch_all(&s.db)
         )?;
+        let users: Vec<ListedUser> = users.into_iter().map(ListedUser::from).collect();
         Ok(Json(
             json!({"me":me,"users":users,"logs":logs,"node":node,"status":status}),
         ))
@@ -282,11 +310,19 @@ struct Edit {
     quota: i64,
     expires_at: Option<DateTime<Utc>>,
     label: String,
+    note: String,
 }
 fn valid_name(n: &str) -> bool {
     (3..=32).contains(&n.len())
         && n.bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+}
+fn normalize_note(n: &str) -> Result<String> {
+    let note = n.trim();
+    if note.chars().count() > 200 || note.chars().any(|c| c.is_control() && c != '\n') {
+        return Err(bad("备注最多 200 字，且不能包含换行以外的控制字符"));
+    }
+    Ok(note.to_string())
 }
 async fn manage(State(s): State<App>, h: HeaderMap, Json(p): Json<Edit>) -> Result<Json<Value>> {
     check_post(&h)?;
@@ -334,7 +370,7 @@ async fn manage(State(s): State<App>, h: HeaderMap, Json(p): Json<Edit>) -> Resu
             .await?;
             subject = p.label;
         }
-        "edit" | "rotate" | "reset" | "reset_password" | "delete" => {
+        "edit" | "rotate" | "reset" | "reset_password" | "delete" | "note" => {
             subject = sqlx::query_scalar(
                 "select username from dev.xvpn_users where id=$1 and not admin for update",
             )
@@ -342,44 +378,57 @@ async fn manage(State(s): State<App>, h: HeaderMap, Json(p): Json<Edit>) -> Resu
             .fetch_optional(&mut *tx)
             .await?
             .ok_or_else(missing)?;
-            let q = match p.action.as_str() {
-                "edit" => sqlx::query(
-                    "update dev.xvpn_users set enabled=$2,quota=$3,expires_at=$4 where id=$1",
-                )
-                .bind(p.id)
-                .bind(p.enabled)
-                .bind(p.quota)
-                .bind(p.expires_at),
-                "rotate" => {
-                    sqlx::query("update dev.xvpn_users set generation=generation+1 where id=$1")
-                        .bind(p.id)
-                }
-                "reset" => sqlx::query("update dev.xvpn_users set used=0 where id=$1").bind(p.id),
-                "reset_password" => {
-                    sqlx::query("update dev.xvpn_users set passhash=$2 where id=$1")
-                        .bind(p.id)
-                        .bind(new_hash(&s, p.password).await?)
-                }
-                _ => sqlx::query("delete from dev.xvpn_users where id=$1").bind(p.id),
-            };
-            q.execute(&mut *tx).await?;
-            if p.action == "reset_password" || (p.action == "edit" && !p.enabled) {
-                sqlx::query("delete from dev.xvpn_sessions where uid=$1")
+            if p.action == "note" {
+                let note = normalize_note(&p.note)?;
+                sqlx::query("update dev.xvpn_users set note=$2 where id=$1")
                     .bind(p.id)
+                    .bind(note)
                     .execute(&mut *tx)
                     .await?;
+            } else {
+                let q = match p.action.as_str() {
+                    "edit" => sqlx::query(
+                        "update dev.xvpn_users set enabled=$2,quota=$3,expires_at=$4 where id=$1",
+                    )
+                    .bind(p.id)
+                    .bind(p.enabled)
+                    .bind(p.quota)
+                    .bind(p.expires_at),
+                    "rotate" => {
+                        sqlx::query("update dev.xvpn_users set generation=generation+1 where id=$1")
+                            .bind(p.id)
+                    }
+                    "reset" => {
+                        sqlx::query("update dev.xvpn_users set used=0 where id=$1").bind(p.id)
+                    }
+                    "reset_password" => {
+                        sqlx::query("update dev.xvpn_users set passhash=$2 where id=$1")
+                            .bind(p.id)
+                            .bind(new_hash(&s, p.password).await?)
+                    }
+                    _ => sqlx::query("delete from dev.xvpn_users where id=$1").bind(p.id),
+                };
+                q.execute(&mut *tx).await?;
+                if p.action == "reset_password" || (p.action == "edit" && !p.enabled) {
+                    sqlx::query("delete from dev.xvpn_sessions where uid=$1")
+                        .bind(p.id)
+                        .execute(&mut *tx)
+                        .await?;
+                }
             }
         }
         _ => return Err(bad("不支持的操作")),
     }
     sqlx::query("insert into dev.xvpn_audit(actor,action,subject) values($1,$2,$3)")
         .bind(me.username)
-        .bind(p.action)
+        .bind(&p.action)
         .bind(subject)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    s.notify.notify_one();
+    if p.action != "note" {
+        s.notify.notify_one();
+    }
     Ok(Json(json!({"ok":true})))
 }
 
@@ -448,4 +497,13 @@ fn names() {
     assert!(valid_name("test-01"));
     assert!(!valid_name("a/b"));
     assert!(!valid_name("x"));
+}
+#[test]
+fn notes() {
+    assert_eq!(normalize_note("  办公室备用  ").unwrap(), "办公室备用");
+    assert_eq!(normalize_note("").unwrap(), "");
+    assert_eq!(normalize_note("第一行\n第二行").unwrap(), "第一行\n第二行");
+    assert!(normalize_note(&"字".repeat(200)).is_ok());
+    assert!(normalize_note(&"字".repeat(201)).is_err());
+    assert!(normalize_note("坏\u{0007}备注").is_err());
 }

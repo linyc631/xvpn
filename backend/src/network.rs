@@ -274,6 +274,7 @@ mod tests {
             quota: 10,
             generation: 1,
             smart_routing: false,
+            note: String::new(),
         };
         let t = secret("key", &u, "sub");
         let p = secret("key", &u, "node");

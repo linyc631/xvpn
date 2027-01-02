@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS dev.xvpn_users (
 );
 -- Keep existing subscriptions on their original route until their owner opts in.
 ALTER TABLE dev.xvpn_users ADD COLUMN IF NOT EXISTS smart_routing boolean NOT NULL DEFAULT false;
+-- Admin-only remarks. Existing rows stay empty; ordinary users never receive this field.
+ALTER TABLE dev.xvpn_users ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS dev.xvpn_sessions (
  digest text PRIMARY KEY,
  uid bigint NOT NULL REFERENCES dev.xvpn_users(id) ON DELETE CASCADE,

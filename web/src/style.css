@@ -79,7 +79,8 @@ small {
 }
 button,
 select,
-input {
+input,
+textarea {
   font: inherit;
   border-radius: 12px;
   padding: 10px 14px;
@@ -121,18 +122,25 @@ button.text,
   border: 1px solid var(--line);
 }
 input,
-select {
+select,
+textarea {
   background: #0d1018;
   width: 100%;
   border: 1px solid #2c3144;
   color: inherit;
   min-width: 0;
 }
+textarea {
+  resize: vertical;
+  min-height: 96px;
+  line-height: 1.5;
+}
 input::placeholder {
   color: #6f7690;
 }
 input:focus,
-select:focus {
+select:focus,
+textarea:focus {
   outline: 2px solid #8b7cf7;
   outline-offset: 2px;
 }
@@ -149,7 +157,7 @@ label {
   margin: 18px 0;
   color: #e8eaf6;
 }
-label :is(select, input:not([type='checkbox'])) {
+label :is(select, textarea, input:not([type='checkbox'])) {
   margin-top: 7px;
   font-weight: 400;
 }
@@ -616,7 +624,33 @@ label :is(select, input:not([type='checkbox'])) {
   padding-left: 38px;
 }
 .table {
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+.table-hint {
+  display: none;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+.user-table {
+  min-width: 860px;
+}
+.note-cell {
+  max-width: 220px;
+}
+.note-btn {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  color: #d7dbee;
+}
+.note-btn:hover {
+  color: var(--accent);
 }
 table {
   width: 100%;
@@ -1308,6 +1342,9 @@ dd {
   }
   .search-wrap {
     width: 100%;
+  }
+  .table-hint {
+    display: block;
   }
   .shell.board .main {
     width: min(1120px, calc(100% - 28px));
