@@ -46,6 +46,75 @@ export type TrafficUser = {
   month_bytes: number
   today_bytes: number
 }
+export type DayPoint = {
+  date: string
+  bytes: number | null
+  available: boolean
+  partial: boolean
+  current: boolean
+}
+export type DashboardUser = {
+  id: number
+  username: string
+  enabled: boolean
+  expires_at: string | null
+  quota: number
+  used: number
+  state: 'active' | 'disabled' | 'expired' | 'exhausted'
+  state_label: string
+  quota_ratio: number | null
+  unlimited: boolean
+}
+export type DashboardAttention = {
+  kind: string
+  level: 'warn' | 'bad' | 'muted'
+  id?: number
+  username?: string
+  text: string
+}
+export type Dashboard = {
+  generated_at: string
+  timezone: string
+  clock: string
+  node: { label: string; enabled: boolean }
+  status: { online: boolean; sync: boolean; heartbeat: number }
+  users: {
+    total: number
+    active: number
+    disabled: number
+    expired: number
+    exhausted: number
+    unlimited: number
+    limited: number
+    expiring_7d: number
+    expiring_30d: number
+    quota_high: number
+  }
+  lifetime_used: number
+  traffic: {
+    started_at: string
+    current_month: MonthPoint
+    months: MonthPoint[]
+    today: {
+      date: string
+      bytes: number | null
+      available: boolean
+      partial: boolean
+      hours: HourPoint[]
+    }
+    days: DayPoint[]
+    removed_month_bytes?: number
+    removed_today_bytes?: number
+  }
+  top_month: TrafficUser[]
+  top_today: TrafficUser[]
+  quota_watch: DashboardUser[]
+  expiry_watch: DashboardUser[]
+  attention: DashboardAttention[]
+  attention_count: number
+  logs: { actor: string; subject: string; action: string; at: string }[]
+  notes: string[]
+}
 export type TrafficStats = {
   timezone: string
   granularity: string
