@@ -315,6 +315,7 @@ mod tests {
             used,
             generation: 1,
             smart_routing: true,
+            note: String::new(),
         }
     }
 

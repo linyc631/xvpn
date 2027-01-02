@@ -17,6 +17,7 @@ export type User = {
   expires_at: string | null
   quota: number
   used: number
+  note?: string
 }
 export type Summary = {
   me: User

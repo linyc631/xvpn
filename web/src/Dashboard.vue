@@ -23,6 +23,7 @@ const names: Record<string, string> = {
   reset: '清零流量',
   delete: '删除用户',
   rotate: '重置订阅',
+  note: '修改备注',
 }
 
 const bytes = (n: number) =>
