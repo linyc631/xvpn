@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import ProfileView from './Profile.vue'
+import StatsView from './Stats.vue'
 import type { Profile, RoutingMode, Summary, User } from './types'
 const data = ref<Summary>(),
   ready = ref(false),
@@ -15,6 +16,8 @@ const username = ref(''),
   current = ref<Profile>()
 const adminPage = location.pathname === '/admin'
 const pane = ref('overview')
+const statsUser = ref(0)
+const statsView = ref<{ load: () => Promise<void> }>()
 const locationHost = () => location.hostname
 const label = ref(''),
   enabled = ref(true)
@@ -84,6 +87,7 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
 async function refresh() {
   data.value = await api<Summary>('summary')
   history.replaceState(null, '', data.value.me.admin ? '/admin' : '/')
+  if (data.value.me.admin && tab.value === '流量统计') await statsView.value?.load()
 }
 async function run(task: () => Promise<void>) {
   if (busy.value) return
@@ -115,7 +119,10 @@ const timer = window.setInterval(async () => {
   updating = true
   try {
     const latest = await api<Summary>('summary')
-    if (!busy.value && !modal.value && previous === data.value) data.value = latest
+    if (!busy.value && !modal.value && previous === data.value) {
+      data.value = latest
+      if (latest.me.admin && tab.value === '流量统计') await statsView.value?.load()
+    }
   } catch {
     if (data.value) data.value.status.online = false
   } finally {
@@ -313,7 +320,7 @@ function logout() {
       <nav>
         <template v-if="data.me.admin">
           <button
-            v-for="t in ['用户', '节点', '操作记录']"
+            v-for="t in ['用户', '流量统计', '节点', '操作记录']"
             :key="t"
             :class="{ active: tab === t }"
             @click="tab = t"
@@ -327,6 +334,9 @@ function logout() {
                   stroke="currentColor"
                   stroke-width="1.7"
                 />
+              </template>
+              <template v-else-if="t === '流量统计'">
+                <path d="M5 19V9M10 19V5M15 19v-7M20 19V8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
               </template>
               <template v-else-if="t === '节点'">
                 <rect x="4" y="5" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
@@ -384,7 +394,7 @@ function logout() {
       </header>
       <nav v-if="data.me.admin" class="mobile-tabs">
         <button
-          v-for="t in ['用户', '节点', '操作记录']"
+          v-for="t in ['用户', '流量统计', '节点', '操作记录']"
           :key="t"
           :class="{ active: tab === t }"
           @click="tab = t"
@@ -505,7 +515,16 @@ function logout() {
                     <td>{{ date(u.expires_at) }}</td>
                     <td>
                       <button class="text" @click="open('profile', u)">订阅</button
-                      ><button class="text" @click="open('edit', u)">编辑</button>
+                      ><button class="text" @click="open('edit', u)">编辑</button
+                      ><button
+                        class="text"
+                        @click="
+                          statsUser = u.id;
+                          tab = '流量统计'
+                        "
+                      >
+                        用量
+                      </button>
                       <select
                         class="more"
                         aria-label="更多操作"
@@ -535,6 +554,13 @@ function logout() {
               {{ filter ? '没有匹配的账号' : '暂无用户，点击「新建用户」开通第一个账号。' }}
             </p>
           </section>
+          <StatsView
+            v-if="tab === '流量统计'"
+            ref="statsView"
+            :users="data.users"
+            :selected="statsUser"
+            @select="statsUser = $event"
+          />
           <section v-if="tab === '节点'" class="panel">
             <h3>{{ data.node.label }}</h3>
             <p>Shadowsocks · {{ locationHost() }} · 8388 TCP / UDP</p>
