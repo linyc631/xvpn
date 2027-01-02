@@ -684,6 +684,97 @@ th {
   border-radius: 8px;
   padding: 4px 8px;
 }
+.stats-panel h3 {
+  margin-top: 28px;
+}
+.stats-panel h3:first-of-type {
+  margin-top: 0;
+}
+.stats.inner {
+  margin: 18px 0 8px;
+}
+.stats-panel .note {
+  margin-top: 12px;
+}
+.scope {
+  margin: 0;
+  min-width: min(240px, 100%);
+  font-size: 13px;
+}
+.scope select {
+  margin-top: 6px;
+}
+.started {
+  font-size: 18px;
+  letter-spacing: 0;
+}
+.chart-peak {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+.chart {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-height: 220px;
+  margin: 8px 0;
+  padding: 8px 2px 0;
+}
+.chart-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.chart-val {
+  color: #c5c9db;
+  font-size: 10px;
+  line-height: 1.2;
+  min-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+}
+.stats-panel table {
+  white-space: normal;
+}
+.stats-panel td:last-child,
+.stats-panel th:last-child {
+  white-space: normal;
+}
+.stats-panel td:nth-child(2) {
+  white-space: nowrap;
+}
+.chart-track {
+  flex: 1;
+  width: 100%;
+  max-width: 36px;
+  display: flex;
+  align-items: flex-end;
+  background: #0d1018;
+  border: 1px solid #2a2e40;
+  border-radius: 8px 8px 4px 4px;
+  overflow: hidden;
+}
+.chart-track i {
+  display: block;
+  width: 100%;
+  background: linear-gradient(180deg, #c4b5fd, #8b74f0);
+}
+.chart-track i.partial {
+  background: linear-gradient(180deg, #f5c16c, #d4a017);
+}
+.chart-track i.empty {
+  background: repeating-linear-gradient(-45deg, #2a2e40, #2a2e40 4px, #1b1e2c 4px, #1b1e2c 8px);
+}
+.chart-track i.zero {
+  background: #3a3f55;
+}
+.chart-lab {
+  color: #9aa0b8;
+  font-size: 11px;
+}
 .overlay {
   position: fixed;
   inset: 0;
@@ -891,12 +982,42 @@ dd {
     display: flex;
     gap: 8px;
     padding: 12px 16px 0;
+    overflow-x: auto;
   }
   .mobile-tabs button {
     width: auto;
+    flex: none;
     text-align: center;
     background: #12141f;
     border: 1px solid var(--line);
+  }
+  .chart {
+    min-height: 180px;
+    gap: 3px;
+  }
+  .chart-val {
+    font-size: 8px;
+  }
+  .chart.dense .chart-val {
+    display: none;
+  }
+  .chart.dense .chart-val.dash {
+    display: block;
+  }
+  .chart-lab {
+    font-size: 10px;
+  }
+  .chart-track {
+    max-width: none;
+  }
+  .started {
+    font-size: 16px;
+  }
+  .stats.inner {
+    grid-template-columns: 1fr;
+  }
+  .stats.inner .primary {
+    grid-column: auto;
   }
   .main {
     width: min(1120px, calc(100% - 28px));

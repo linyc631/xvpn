@@ -1,5 +1,6 @@
 mod network;
 mod routing;
+mod stats;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use axum::{
     Json, Router,
@@ -430,6 +431,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/summary", get(summary))
         .route("/api/manage", post(manage))
         .route("/api/profile/{id}", get(details))
+        .route("/api/stats", get(stats::overview))
+        .route("/api/stats/{id}", get(stats::user))
         .route("/api/routing", post(routing::set_mode))
         .route("/rules/shadowrocket.conf", get(routing::shadowrocket))
         .route("/sub/{token}", get(network::subscription))
