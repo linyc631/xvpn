@@ -1,3 +1,4 @@
+mod dashboard;
 mod network;
 mod routing;
 mod stats;
@@ -433,6 +434,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/profile/{id}", get(details))
         .route("/api/stats", get(stats::overview))
         .route("/api/stats/{id}", get(stats::user))
+        .route("/api/dashboard", get(dashboard::overview))
         .route("/api/routing", post(routing::set_mode))
         .route("/rules/shadowrocket.conf", get(routing::shadowrocket))
         .route("/sub/{token}", get(network::subscription))

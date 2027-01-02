@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import DashboardView from './Dashboard.vue'
 import ProfileView from './Profile.vue'
 import StatsView from './Stats.vue'
 import type { Profile, RoutingMode, Summary, User } from './types'
@@ -11,13 +12,15 @@ const data = ref<Summary>(),
 const username = ref(''),
   password = ref(''),
   filter = ref(''),
-  tab = ref('用户'),
+  tab = ref('数据看板'),
   modal = ref(''),
   current = ref<Profile>()
 const adminPage = location.pathname === '/admin'
 const pane = ref('overview')
 const statsUser = ref(0)
 const statsView = ref<{ load: () => Promise<void> }>()
+const boardView = ref<{ load: () => Promise<void> }>()
+const adminTabs = ['数据看板', '用户', '流量统计', '节点', '操作记录']
 const locationHost = () => location.hostname
 const label = ref(''),
   enabled = ref(true)
@@ -88,6 +91,7 @@ async function refresh() {
   data.value = await api<Summary>('summary')
   history.replaceState(null, '', data.value.me.admin ? '/admin' : '/')
   if (data.value.me.admin && tab.value === '流量统计') await statsView.value?.load()
+  if (data.value.me.admin && tab.value === '数据看板') await boardView.value?.load()
 }
 async function run(task: () => Promise<void>) {
   if (busy.value) return
@@ -122,6 +126,7 @@ const timer = window.setInterval(async () => {
     if (!busy.value && !modal.value && previous === data.value) {
       data.value = latest
       if (latest.me.admin && tab.value === '流量统计') await statsView.value?.load()
+      if (latest.me.admin && tab.value === '数据看板') await boardView.value?.load()
     }
   } catch {
     if (data.value) data.value.status.online = false
@@ -313,20 +318,26 @@ function logout() {
       </section>
     </div>
   </main>
-  <div v-else class="shell">
+  <div v-else class="shell" :class="{ board: data.me.admin && tab === '数据看板' }">
     <aside class="sidebar">
       <div class="brand"><i></i>XVPN</div>
       <span class="tag">{{ data.me.admin ? '管理后台' : '个人中心' }}</span>
       <nav>
         <template v-if="data.me.admin">
           <button
-            v-for="t in ['用户', '流量统计', '节点', '操作记录']"
+            v-for="t in adminTabs"
             :key="t"
             :class="{ active: tab === t }"
             @click="tab = t"
           >
             <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true">
-              <template v-if="t === '用户'">
+              <template v-if="t === '数据看板'">
+                <rect x="3.5" y="4.5" width="7.5" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.7" />
+                <rect x="13" y="4.5" width="7.5" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.7" />
+                <rect x="3.5" y="13" width="7.5" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.7" />
+                <rect x="13" y="13" width="7.5" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.7" />
+              </template>
+              <template v-else-if="t === '用户'">
                 <circle cx="12" cy="8.2" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7" />
                 <path
                   d="M5.6 18.4c.8-3 3.2-4.6 6.4-4.6s5.6 1.6 6.4 4.6"
@@ -394,7 +405,7 @@ function logout() {
       </header>
       <nav v-if="data.me.admin" class="mobile-tabs">
         <button
-          v-for="t in ['用户', '流量统计', '节点', '操作记录']"
+          v-for="t in adminTabs"
           :key="t"
           :class="{ active: tab === t }"
           @click="tab = t"
@@ -403,13 +414,13 @@ function logout() {
         </button>
       </nav>
       <main class="main">
-        <div class="row" id="overview">
+        <div v-if="!(data.me.admin && tab === '数据看板')" class="row" id="overview">
           <h1>{{ data.me.admin ? '服务概览' : '我的连接' }}</h1>
           <span class="grow"></span
           ><button class="light" :disabled="busy" @click="run(refresh)">↻ 刷新</button>
         </div>
         <p v-if="!modal && (err || msg)" :class="{ error: err }">{{ err || msg }}</p>
-        <div class="stats">
+        <div v-if="!(data.me.admin && tab === '数据看板')" class="stats">
           <section class="primary">
             <div class="stat-top">
               <small>{{ data.node.label }}</small>
@@ -472,6 +483,18 @@ function logout() {
           </section>
         </div>
         <template v-if="data.me.admin">
+          <DashboardView
+            v-if="tab === '数据看板'"
+            ref="boardView"
+            @users="tab = '用户'"
+            @stats="
+              (id) => {
+                statsUser = id || 0
+                tab = '流量统计'
+              }
+            "
+            @node="tab = '节点'"
+          />
           <section v-if="tab === '用户'" class="panel">
             <div class="row">
               <label class="search-wrap">
